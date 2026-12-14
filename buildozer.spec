@@ -31,7 +31,11 @@ android.accept_sdk_license = True
 # ---- 图标（可选：放一张 512x512 的 png 到 assets/icon.png 即可启用）----
 # icon.filename = assets/icon.png
 
-# ---- 其它保持默认，自动选择兼容的 SDK/NDK ----
+# ---- 锁定编译工具链版本 ----
+# buildozer 默认会选最新的 NDK r28c，python-for-android 对它的支持不完整，
+# 容易在编译到一半时失败。NDK 25c + API 31 是经过大量验证的稳定组合。
+android.ndk = 25c
+android.api = 31
 log_level = 2
 
 [buildozer]
