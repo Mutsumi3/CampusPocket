@@ -1,0 +1,37 @@
+[app]
+
+# ---- 应用基本信息 ----
+title = CampusPocket
+package.name = CampusPocket
+package.domain = com.campus
+version = 1.0.0
+
+# ---- 入口文件：main.py 里调用 CampusPocketApp().run() ----
+source.dir = .
+source.include_exts = py,kv,json,ttf,otf,png,jpg
+source.exclude_exts = spec
+# 只打包必要的源码与资源，排除虚拟环境、IDE、缓存等无关目录
+source.exclude_dirs = .venv, .idea, __pycache__, output, build, .git
+# 明确把内置中文字体目录打进包里
+source.include_dirs = assets
+
+# ---- 依赖：Python 3 + Kivy ----
+# 不锁死版本，让 buildozer/python-for-android 选当前最稳定的兼容版本，
+# 避免云端编译时因找不到指定版本而失败。
+requirements = python3,kivy
+
+# ---- 竖屏（手机记账 App）----
+orientation = portrait
+fullscreen = 1
+android.permissions = INTERNET
+android.accept_sdk_license = True
+
+# ---- 图标（可选：放一张 512x512 的 png 到 assets/icon.png 即可启用）----
+# icon.filename = assets/icon.png
+
+# ---- 其它保持默认，自动选择兼容的 SDK/NDK ----
+log_level = 2
+
+[buildozer]
+log_level = 2
+warn_on_root = 1

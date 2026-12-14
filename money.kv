@@ -1,0 +1,933 @@
+#:import dp kivy.metrics.dp
+#:import get_color_from_hex kivy.utils.get_color_from_hex
+# 上面两行：把 Python 里的 dp（尺寸单位）和 get_color_from_hex（十六进制颜色转 RGBA）
+# 导入到 kv 命名空间，下面所有规则都可以直接用。
+
+# ============================================================
+# 这是界面的“皮肤”文件：只描述控件怎么摆、什么颜色、点按钮时调哪个方法。
+# 具体的业务逻辑（记账、计算、保存）都在 main.py 里。
+# 语法要点：
+#   <类名>:        定义该类控件的默认外观
+#   id: xxx        给控件起名字，Python 里用 self.ids.xxx 访问它
+#   root.xxx()     在规则内部调用本控件的方法
+#   app.root.xxx() 在弹窗里调用根控件（AppRoot）的方法
+# ============================================================
+
+
+# ---------- 主卡片：CalendarCard ----------
+<CalendarCard>:
+    orientation: 'vertical'       # 内部控件从上到下竖排
+    padding: dp(16)               # 四周内边距
+    spacing: dp(8)                # 各区块之间的间距
+    size_hint: 0.95, 0.96         # 宽高占父容器（窗口）的 95% / 96%
+    pos_hint: {'center_x': 0.5, 'center_y': 0.5}  # 在窗口中居中
+
+    # 卡片阴影 + 圆角白底：用两层 RoundedRectangle 叠出来
+    canvas.before:
+        Color:
+            rgba: 0.35, 0.55, 0.78, 0.16   # 半透明蓝灰色，做阴影
+        RoundedRectangle:
+            pos: self.x, self.y - dp(5)     # 阴影比卡片低 5dp
+            size: self.width, self.height
+            radius: [dp(26)]
+        Color:
+            rgba: get_color_from_hex('#FFFFFF')  # 白色卡片主体
+        RoundedRectangle:
+            pos: self.pos
+            size: self.size
+            radius: [dp(24)]
+
+    # 顶部：翻页小三角 + 年月（齿轮已移到窗口左上角浮层，不占此行空间）
+    BoxLayout:
+        size_hint_y: None    # 高度固定，不随窗口拉伸
+        height: dp(46)
+        spacing: dp(4)
+
+        LeftArrowButton:     # 上一月按钮，点击调用主类方法
+            size_hint_x: None
+            width: dp(44)
+            on_press: root.prev_month()
+
+        Widget:              # 弹性留白，把月份标题挤到中间
+            size_hint_x: 1
+
+        Label:
+            id: month_label  # main.py 用 self.ids.month_label.text 改月份文字
+            text: ''
+            font_size: dp(18)
+            bold: True
+            color: get_color_from_hex('#2E4A6B')
+            size_hint_x: None
+            width: dp(140)
+            text_size: self.width, None   # 限定文字宽度，配合 halign 让多行文字居中
+            halign: 'center'
+            valign: 'middle'
+
+        Widget:              # 右侧对称留白，保证标题真正居中
+            size_hint_x: 1
+
+        RightArrowButton:    # 下一月按钮
+            size_hint_x: None
+            width: dp(44)
+            on_press: root.next_month()
+
+    # 星期表头：7 列一字排开（周一到周日）
+    GridLayout:
+        cols: 7
+        size_hint_y: None
+        height: dp(24)
+        spacing: dp(5)
+
+        Label:
+            text: '一'
+            font_size: dp(13)
+            color: get_color_from_hex('#93AAC4')
+        Label:
+            text: '二'
+            font_size: dp(13)
+            color: get_color_from_hex('#93AAC4')
+        Label:
+            text: '三'
+            font_size: dp(13)
+            color: get_color_from_hex('#93AAC4')
+        Label:
+            text: '四'
+            font_size: dp(13)
+            color: get_color_from_hex('#93AAC4')
+        Label:
+            text: '五'
+            font_size: dp(13)
+            color: get_color_from_hex('#93AAC4')
+        Label:
+            text: '六'
+            font_size: dp(13)
+            color: get_color_from_hex('#93AAC4')
+        Label:
+            text: '日'
+            font_size: dp(13)
+            color: get_color_from_hex('#93AAC4')
+
+    # 日历格子容器：留空 id，42 个 DayCell 由 main.py 的 update_calendar() 动态填充
+    GridLayout:
+        id: calendar_grid
+        cols: 7
+        spacing: dp(5)
+        size_hint_y: None
+        height: self.width * 1.06   # 高度按宽度算，保证格子接近正方形
+
+    # ===== 底部操作区 =====
+    BoxLayout:
+        orientation: 'vertical'
+        size_hint_y: None
+        height: dp(150)
+        spacing: dp(10)
+
+        # 两个风格相同的记账框：+ 记收入 / − 记支出
+        BoxLayout:
+            size_hint_y: None
+            height: dp(92)
+            spacing: dp(12)
+
+            SoftButton:
+                id: add_income_btn
+                text: '+'
+                font_size: dp(40)
+                color: get_color_from_hex('#5B8FC7')
+                on_press: root.add_income()   # 打开收入键盘
+
+            SoftButton:
+                id: add_expense_btn
+                text: '−'
+                font_size: dp(40)
+                color: get_color_from_hex('#8AA0B8')
+                on_press: root.add_expense()  # 打开支出键盘
+
+        # 本月余额条：整条可点击，点击弹窗编辑本月初始费用
+        BalanceBar:
+            id: balance_btn
+            orientation: 'horizontal'
+            size_hint_y: None
+            height: dp(48)
+            padding: [dp(14), 0, dp(14), 0]  # 左右各留 14dp
+            spacing: dp(8)
+            on_press: root.open_initial()
+
+            Label:
+                text: '本月余额'
+                font_size: dp(13)
+                color: get_color_from_hex('#2E4A6B')
+                size_hint_x: None
+                width: dp(72)              # 左侧标题固定宽度
+                halign: 'left'
+                valign: 'middle'
+                text_size: self.width, None
+                shorten: True
+
+            Label:
+                id: balance_label          # main.py 用 self.ids.balance_label.text 更新金额
+                text: '¥ 0.00'
+                font_size: dp(15)
+                bold: True
+                color: get_color_from_hex('#185FA5')
+                size_hint_x: 1             # 右侧金额占满剩余宽度
+                halign: 'right'            # 右对齐
+                valign: 'middle'
+                text_size: self.width, None
+                shorten: True
+
+
+# ---------- 日期格子 DayCell：上方圆角方块 + 下方金额小字 ----------
+<DayCell>:
+    orientation: 'vertical'
+    spacing: dp(2)
+
+    RoundedDayButton:
+        id: day_btn
+        text: root.day_text                 # 显示日期数字
+        cell_color: root.cell_color
+        is_today: root.is_today
+        is_selected: root.is_selected
+        has_data: root.has_data
+        font_size: dp(15)
+        bold: self.is_today or self.is_selected  # 今天/选中时数字加粗
+        # 今天或选中时文字白色（配深色底），平时深蓝灰
+        color: get_color_from_hex('#FFFFFF') if (self.is_today or self.is_selected) else get_color_from_hex('#3A5A7A')
+        size_hint: 1, None
+        height: self.width                  # 高度=宽度，保证是正方形
+
+    Label:
+        id: amount_label
+        text: root.amount_text              # 0.00 / +120.00 / -30.00
+        color: root.amount_color            # 灰 / 浅绿 / 红
+        font_size: dp(10)
+        bold: True
+        size_hint: 1, None
+        height: dp(18)
+        halign: 'center'
+        valign: 'middle'
+        text_size: self.width, None
+        shorten: True                       # 数字太长时省略，不撑破格子
+
+
+# ---------- 圆角正方形日期方块：只画背景，数字由 Label 自己渲染 ----------
+<RoundedDayButton>:
+    canvas.before:
+        # 底色优先级：选中(深蓝) > 今天(中蓝) > 普通(浅蓝 cell_color)
+        Color:
+            rgba:
+                get_color_from_hex('#5B8FC7') if self.is_selected else \
+                (get_color_from_hex('#8DBBE6') if self.is_today else self.cell_color)
+        RoundedRectangle:
+            pos: self.x + dp(2), self.y + dp(2)       # 四周留 2dp 空隙
+            size: self.width - dp(4), self.height - dp(4)
+            radius: [dp(11)]                          # 圆角
+
+
+# ---------- 翻页小三角：圆形浅蓝底 + 圆润三角 ----------
+<LeftArrowButton@ButtonBehavior+Widget>:
+    # 用 @ButtonBehavior+Widget 临时创建“可点击的基础控件”，不用在 py 里定义类
+    canvas.before:
+        Color:
+            rgba: get_color_from_hex('#CFE3FA') if self.state == 'down' else get_color_from_hex('#E8F2FF')
+        Ellipse:                            # 圆形底
+            pos: self.center_x - dp(19), self.center_y - dp(19)
+            size: dp(38), dp(38)
+        Color:
+            rgba: get_color_from_hex('#6E9BC9')
+        Triangle:                           # 朝左的实心三角，用三个顶点坐标画
+            points: [self.center_x + dp(4), self.center_y - dp(8), self.center_x + dp(4), self.center_y + dp(8), self.center_x - dp(6), self.center_y]
+
+
+<RightArrowButton@ButtonBehavior+Widget>:
+    canvas.before:
+        Color:
+            rgba: get_color_from_hex('#CFE3FA') if self.state == 'down' else get_color_from_hex('#E8F2FF')
+        Ellipse:
+            pos: self.center_x - dp(19), self.center_y - dp(19)
+            size: dp(38), dp(38)
+        Color:
+            rgba: get_color_from_hex('#6E9BC9')
+        Triangle:                           # 朝右的实心三角
+            points: [self.center_x - dp(4), self.center_y + dp(8), self.center_x - dp(4), self.center_y - dp(8), self.center_x + dp(6), self.center_y]
+
+
+# ---------- 通用浅色圆角按钮（+/−/知道了）----------
+<SoftButton>:
+    background_normal: ''     # 清掉 Button 默认背景图
+    background_down: ''
+    background_color: 0, 0, 0, 0  # 背景透明，改用下面的 canvas 画圆角
+    halign: 'center'
+    valign: 'middle'
+    canvas.before:
+        Color:
+            rgba: get_color_from_hex('#E3EFFB') if self.state == 'down' else get_color_from_hex('#EEF5FC')
+        RoundedRectangle:
+            pos: self.pos
+            size: self.size
+            radius: [dp(16)]
+
+
+# ---------- 本月余额条外观（和 SoftButton 同风格）----------
+<BalanceBar>:
+    canvas.before:
+        Color:
+            rgba: get_color_from_hex('#E3EFFB') if self.state == 'down' else get_color_from_hex('#EEF5FC')
+        RoundedRectangle:
+            pos: self.pos
+            size: self.size
+            radius: [dp(16)]
+
+
+# ============================================================
+# 弹窗区
+# ModalView 是 Kivy 的模态弹窗：auto_dismiss=True 表示点弹窗外空白处可关闭。
+# background_color 设全透明，是为了不要系统默认黑框，改由内部 BoxLayout 画白底圆角。
+# ============================================================
+
+# ---------- 查看窗：显示某天的收入/消费 ----------
+<InfoModalView@ModalView>:
+    size_hint: 0.82, None
+    height: dp(240)
+    auto_dismiss: True
+    background_color: 0, 0, 0, 0
+
+    InfoPopup:
+        orientation: 'vertical'
+        padding: dp(20)
+        spacing: dp(12)
+        canvas.before:
+            Color:
+                rgba: get_color_from_hex('#FFFFFF')
+            RoundedRectangle:
+                pos: self.pos
+                size: self.size
+                radius: [dp(22)]
+
+        Label:
+            id: info_title    # 显示“2026 年 11 月 15 日”
+            text: ''
+            font_size: dp(17)
+            bold: True
+            color: get_color_from_hex('#2E4A6B')
+            size_hint_y: None
+            height: dp(34)
+
+        BoxLayout:            # 一行：左边标题“今日收入”，右边金额
+            size_hint_y: None
+            height: dp(48)
+            spacing: dp(10)
+
+            Label:
+                text: '今日收入'
+                font_size: dp(14)
+                color: get_color_from_hex('#5B8FC7')
+                halign: 'left'
+                valign: 'middle'
+                text_size: self.width, None
+
+            Label:
+                id: info_income   # main.py 填入 ¥ xxx
+                text: '¥ 0.00'
+                font_size: dp(16)
+                bold: True
+                color: get_color_from_hex('#5B8FC7')
+                halign: 'right'
+                valign: 'middle'
+                text_size: self.width, None
+
+            # “··”按钮：点开看收入的每笔备注和金额
+            SoftButton:
+                text: '··'
+                font_size: dp(20)
+                color: get_color_from_hex('#5B8FC7')
+                size_hint_x: None
+                width: dp(34)
+                on_press: app.root.show_detail('income')
+
+        BoxLayout:
+            size_hint_y: None
+            height: dp(48)
+            spacing: dp(10)
+
+            Label:
+                text: '今日消费'
+                font_size: dp(14)
+                color: get_color_from_hex('#8AA0B8')
+                halign: 'left'
+                valign: 'middle'
+                text_size: self.width, None
+
+            Label:
+                id: info_expense
+                text: '¥ 0.00'
+                font_size: dp(16)
+                bold: True
+                color: get_color_from_hex('#7A8CA0')
+                halign: 'right'
+                valign: 'middle'
+                text_size: self.width, None
+
+            # “··”按钮：点开看消费的每笔备注和金额
+            SoftButton:
+                text: '··'
+                font_size: dp(20)
+                color: get_color_from_hex('#8AA0B8')
+                size_hint_x: None
+                width: dp(34)
+                on_press: app.root.show_detail('expense')
+
+        SoftButton:
+            text: '知道了'
+            font_size: dp(14)
+            color: get_color_from_hex('#2E4A6B')
+            size_hint_y: None
+            height: dp(44)
+            on_press: root.dismiss()   # 关闭弹窗
+
+
+# ---------- 数字键盘弹窗（记账 / 初始费用共用同一套键盘）----------
+<AmountModalView@ModalView>:
+    size_hint: 0.9, None
+    height: dp(594)
+    auto_dismiss: True
+    background_color: 0, 0, 0, 0
+
+    AmountPopup:
+        id: calc_pad          # main.py 的 press_key() 就在这个控件上
+        orientation: 'vertical'
+        padding: dp(16)
+        spacing: dp(8)
+        canvas.before:
+            Color:
+                rgba: get_color_from_hex('#FFFFFF')
+            RoundedRectangle:
+                pos: self.pos
+                size: self.size
+                radius: [dp(22)]
+
+        Label:
+            id: amount_title  # “记一笔收入 / 记一笔消费”
+            text: '记一笔'
+            font_size: dp(17)
+            bold: True
+            color: get_color_from_hex('#2E4A6B')
+            size_hint_y: None
+            height: dp(30)
+
+        Label:
+            id: calc_hint     # 提示行：当前日期 / 错误信息
+            text: ''
+            font_size: dp(12)
+            color: get_color_from_hex('#93AAC4')
+            size_hint_y: None
+            height: dp(20)
+
+        # 备注输入框：提示词只显示“备注”两个字
+        TextInput:
+            id: note_input
+            hint_text: '备注'
+            font_size: dp(14)
+            color: get_color_from_hex('#2E4A6B')
+            hint_color: get_color_from_hex('#9FB4CC')
+            background_color: get_color_from_hex('#F0F8FF')
+            foreground_color: get_color_from_hex('#2E4A6B')
+            padding: [dp(10), dp(8), dp(10), dp(8)]
+            size_hint_y: None
+            height: dp(44)
+            multiline: False
+
+        # 常用中文备注快捷词：桌面端 Kivy 输入框调不起系统中文输入法时，
+        # 直接点这些词就能填入备注（可连点多个词，会自动用空格拼接）。
+        GridLayout:
+            cols: 5
+            rows: 2
+            spacing: dp(4)
+            size_hint_y: None
+            height: dp(64)
+
+            NoteChip:
+                text: '工资'
+                on_press: calc_pad.insert_note('工资')
+            NoteChip:
+                text: '吃饭'
+                on_press: calc_pad.insert_note('吃饭')
+            NoteChip:
+                text: '买菜'
+                on_press: calc_pad.insert_note('买菜')
+            NoteChip:
+                text: '交通'
+                on_press: calc_pad.insert_note('交通')
+            NoteChip:
+                text: '购物'
+                on_press: calc_pad.insert_note('购物')
+            NoteChip:
+                text: '房租'
+                on_press: calc_pad.insert_note('房租')
+            NoteChip:
+                text: '水果'
+                on_press: calc_pad.insert_note('水果')
+            NoteChip:
+                text: '娱乐'
+                on_press: calc_pad.insert_note('娱乐')
+            NoteChip:
+                text: '医疗'
+                on_press: calc_pad.insert_note('医疗')
+            NoteChip:
+                text: '清除'
+                color: get_color_from_hex('#C0392B')
+                on_press: calc_pad.clear_note()
+
+        # 显示屏：显示输入的算式，如 100+50
+        Label:
+            id: calc_display
+            text: ''
+            font_size: dp(26)
+            bold: True
+            color: get_color_from_hex('#2E4A6B')
+            size_hint_y: None
+            height: dp(50)
+            halign: 'right'
+            valign: 'middle'
+            text_size: self.width - dp(24), None
+            shorten: True
+            canvas.before:
+                Color:
+                    rgba: get_color_from_hex('#F0F8FF')  # 浅蓝底
+                RoundedRectangle:
+                    pos: self.pos
+                    size: self.size
+                    radius: [dp(12)]
+
+        # 键盘区 4 列 x 5 行。每个键显示什么字符，就把同样的字符传给 press_key()。
+        GridLayout:
+            cols: 4
+            rows: 5
+            spacing: dp(6)
+            size_hint_y: None
+            height: dp(250)
+
+            CalcKey:
+                text: '7'
+                on_press: calc_pad.press_key('7')
+            CalcKey:
+                text: '8'
+                on_press: calc_pad.press_key('8')
+            CalcKey:
+                text: '9'
+                on_press: calc_pad.press_key('9')
+            CalcKey:
+                text: '÷'
+                color: get_color_from_hex('#6E9BC9')
+                on_press: calc_pad.press_key('÷')
+
+            CalcKey:
+                text: '4'
+                on_press: calc_pad.press_key('4')
+            CalcKey:
+                text: '5'
+                on_press: calc_pad.press_key('5')
+            CalcKey:
+                text: '6'
+                on_press: calc_pad.press_key('6')
+            CalcKey:
+                text: '×'
+                color: get_color_from_hex('#6E9BC9')
+                on_press: calc_pad.press_key('×')
+
+            CalcKey:
+                text: '1'
+                on_press: calc_pad.press_key('1')
+            CalcKey:
+                text: '2'
+                on_press: calc_pad.press_key('2')
+            CalcKey:
+                text: '3'
+                on_press: calc_pad.press_key('3')
+            CalcKey:
+                text: '−'
+                color: get_color_from_hex('#6E9BC9')
+                on_press: calc_pad.press_key('−')
+
+            CalcKey:
+                text: '0'
+                on_press: calc_pad.press_key('0')
+            CalcKey:
+                text: '.'
+                on_press: calc_pad.press_key('.')
+            CalcKey:
+                text: '('
+                on_press: calc_pad.press_key('(')
+            CalcKey:
+                text: ')'
+                on_press: calc_pad.press_key(')')
+
+            CalcKey:
+                text: 'C'                 # 清空
+                color: get_color_from_hex('#C0392B')
+                on_press: calc_pad.press_key('C')
+            CalcKey:
+                text: '⌫'                 # 退格
+                color: get_color_from_hex('#8AA0B8')
+                on_press: calc_pad.press_key('⌫')
+            CalcKey:
+                text: '+'
+                color: get_color_from_hex('#6E9BC9')
+                on_press: calc_pad.press_key('+')
+            CalcKey:
+                text: '='                 # 算出结果（真正写入还要点“确定”）
+                color: get_color_from_hex('#6E9BC9')
+                on_press: calc_pad.press_key('=')
+
+        # 确定按钮：root 是 ModalView，app.root 是 AppRoot，由其转发到 CalendarCard.confirm_amount
+        SoftButton:
+            text: '确定'
+            font_size: dp(15)
+            bold: True
+            color: get_color_from_hex('#FFFFFF')
+            size_hint_y: None
+            height: dp(46)
+            canvas.before:
+                Color:
+                    rgba: get_color_from_hex('#185FA5') if self.state == 'down' else get_color_from_hex('#5B8FC7')
+                RoundedRectangle:
+                    pos: self.pos
+                    size: self.size
+                    radius: [dp(16)]
+            on_press: app.root.confirm_amount(root)
+
+
+# ---------- 单个按键的外观 ----------
+<CalcKey@ButtonBehavior+Label>:
+    font_size: dp(20)
+    bold: True
+    color: get_color_from_hex('#2E4A6B')
+    halign: 'center'
+    valign: 'middle'
+    canvas.before:
+        Color:
+            rgba: get_color_from_hex('#CFE3FA') if self.state == 'down' else get_color_from_hex('#EEF5FC')
+        RoundedRectangle:
+            pos: self.pos
+            size: self.size
+            radius: [dp(12)]
+
+
+# 常用备注快捷词按钮：比数字键更小、圆角胶囊样式
+<NoteChip@ButtonBehavior+Label>:
+    font_size: dp(12)
+    color: get_color_from_hex('#5B8FC7')
+    halign: 'center'
+    valign: 'middle'
+    canvas.before:
+        Color:
+            rgba: get_color_from_hex('#CFE3FA') if self.state == 'down' else get_color_from_hex('#E3EFFB')
+        RoundedRectangle:
+            pos: self.pos
+            size: self.size
+            radius: [dp(14)]
+
+
+# ---------- 初始费用键盘窗：结构和上面的记账窗完全一样，只是标题不同 ----------
+<InitialModalView@ModalView>:
+    size_hint: 0.9, None
+    height: dp(470)
+    auto_dismiss: True
+    background_color: 0, 0, 0, 0
+
+    AmountPopup:
+        id: calc_pad
+        orientation: 'vertical'
+        padding: dp(16)
+        spacing: dp(8)
+        canvas.before:
+            Color:
+                rgba: get_color_from_hex('#FFFFFF')
+            RoundedRectangle:
+                pos: self.pos
+                size: self.size
+                radius: [dp(22)]
+
+        Label:
+            id: amount_title
+            text: '编辑本月初始费用'
+            font_size: dp(17)
+            bold: True
+            color: get_color_from_hex('#2E4A6B')
+            size_hint_y: None
+            height: dp(30)
+
+        Label:
+            id: calc_hint
+            text: ''
+            font_size: dp(12)
+            color: get_color_from_hex('#93AAC4')
+            size_hint_y: None
+            height: dp(20)
+
+        Label:
+            id: calc_display
+            text: ''
+            font_size: dp(26)
+            bold: True
+            color: get_color_from_hex('#2E4A6B')
+            size_hint_y: None
+            height: dp(50)
+            halign: 'right'
+            valign: 'middle'
+            text_size: self.width - dp(24), None
+            shorten: True
+            canvas.before:
+                Color:
+                    rgba: get_color_from_hex('#F0F8FF')
+                RoundedRectangle:
+                    pos: self.pos
+                    size: self.size
+                    radius: [dp(12)]
+
+        GridLayout:
+            cols: 4
+            rows: 5
+            spacing: dp(6)
+            size_hint_y: None
+            height: dp(250)
+
+            CalcKey:
+                text: '7'
+                on_press: calc_pad.press_key('7')
+            CalcKey:
+                text: '8'
+                on_press: calc_pad.press_key('8')
+            CalcKey:
+                text: '9'
+                on_press: calc_pad.press_key('9')
+            CalcKey:
+                text: '÷'
+                color: get_color_from_hex('#6E9BC9')
+                on_press: calc_pad.press_key('÷')
+
+            CalcKey:
+                text: '4'
+                on_press: calc_pad.press_key('4')
+            CalcKey:
+                text: '5'
+                on_press: calc_pad.press_key('5')
+            CalcKey:
+                text: '6'
+                on_press: calc_pad.press_key('6')
+            CalcKey:
+                text: '×'
+                color: get_color_from_hex('#6E9BC9')
+                on_press: calc_pad.press_key('×')
+
+            CalcKey:
+                text: '1'
+                on_press: calc_pad.press_key('1')
+            CalcKey:
+                text: '2'
+                on_press: calc_pad.press_key('2')
+            CalcKey:
+                text: '3'
+                on_press: calc_pad.press_key('3')
+            CalcKey:
+                text: '−'
+                color: get_color_from_hex('#6E9BC9')
+                on_press: calc_pad.press_key('−')
+
+            CalcKey:
+                text: '0'
+                on_press: calc_pad.press_key('0')
+            CalcKey:
+                text: '.'
+                on_press: calc_pad.press_key('.')
+            CalcKey:
+                text: '('
+                on_press: calc_pad.press_key('(')
+            CalcKey:
+                text: ')'
+                on_press: calc_pad.press_key(')')
+
+            CalcKey:
+                text: 'C'
+                color: get_color_from_hex('#C0392B')
+                on_press: calc_pad.press_key('C')
+            CalcKey:
+                text: '⌫'
+                color: get_color_from_hex('#8AA0B8')
+                on_press: calc_pad.press_key('⌫')
+            CalcKey:
+                text: '+'
+                color: get_color_from_hex('#6E9BC9')
+                on_press: calc_pad.press_key('+')
+            CalcKey:
+                text: '='
+                color: get_color_from_hex('#6E9BC9')
+                on_press: calc_pad.press_key('=')
+
+        SoftButton:
+            text: '确定'
+            font_size: dp(15)
+            bold: True
+            color: get_color_from_hex('#FFFFFF')
+            size_hint_y: None
+            height: dp(46)
+            canvas.before:
+                Color:
+                    rgba: get_color_from_hex('#185FA5') if self.state == 'down' else get_color_from_hex('#5B8FC7')
+                RoundedRectangle:
+                    pos: self.pos
+                    size: self.size
+                    radius: [dp(16)]
+            on_press: app.root.confirm_amount(root)
+
+
+# ---------- 设置弹窗：清空本月 / 清空今日 ----------
+<SettingsModalView@ModalView>:
+    size_hint: 0.85, None
+    height: dp(300)
+    auto_dismiss: True
+    background_color: 0, 0, 0, 0
+
+    BoxLayout:
+        orientation: 'vertical'
+        padding: dp(20)
+        spacing: dp(12)
+        canvas.before:
+            Color:
+                rgba: get_color_from_hex('#FFFFFF')
+            RoundedRectangle:
+                pos: self.pos
+                size: self.size
+                radius: [dp(22)]
+
+        Label:
+            text: '设置'
+            font_size: dp(18)
+            bold: True
+            color: get_color_from_hex('#2E4A6B')
+            size_hint_y: None
+            height: dp(34)
+
+        Label:
+            id: settings_hint   # 操作后显示“已清空...”反馈
+            text: ''
+            font_size: dp(13)
+            color: get_color_from_hex('#93AAC4')
+            size_hint_y: None
+            height: dp(24)
+
+        SoftButton:
+            text: '清空本月记录'
+            font_size: dp(14)
+            color: get_color_from_hex('#C0392B')
+            size_hint_y: None
+            height: dp(48)
+            on_press: app.root.clear_current_month()
+
+        SoftButton:
+            text: '清空今日记录'
+            font_size: dp(14)
+            color: get_color_from_hex('#C0392B')
+            size_hint_y: None
+            height: dp(48)
+            on_press: app.root.clear_today()
+
+        Widget:                 # 占位弹簧，把“关闭”按钮推到底部
+            size_hint_y: 1
+
+        SoftButton:
+            text: '关闭'
+            font_size: dp(14)
+            color: get_color_from_hex('#2E4A6B')
+            size_hint_y: None
+            height: dp(44)
+            on_press: root.dismiss()
+
+
+# ---------- 明细弹窗：列出当天某类收支的每笔备注 + 金额 ----------
+<DetailModalView@ModalView>:
+    size_hint: 0.86, None
+    height: dp(360)
+    auto_dismiss: True
+    background_color: 0, 0, 0, 0
+
+    BoxLayout:
+        orientation: 'vertical'
+        padding: dp(20)
+        spacing: dp(12)
+        canvas.before:
+            Color:
+                rgba: get_color_from_hex('#FFFFFF')
+            RoundedRectangle:
+                pos: self.pos
+                size: self.size
+                radius: [dp(22)]
+
+        Label:
+            id: detail_title   # “2026 年 11 月 15 日 · 收入明细”
+            text: ''
+            font_size: dp(17)
+            bold: True
+            color: get_color_from_hex('#2E4A6B')
+            size_hint_y: None
+            height: dp(34)
+            text_size: self.width, None
+            halign: 'center'
+            valign: 'middle'
+
+        # 可滚动的明细列表，每行一条 DetailRow（备注 + 金额）
+        ScrollView:
+            BoxLayout:
+                id: detail_list
+                orientation: 'vertical'
+                spacing: dp(8)
+                size_hint_y: None
+                height: self.minimum_height
+
+        Label:
+            id: detail_total   # “合计：¥ xxx”
+            text: ''
+            font_size: dp(15)
+            bold: True
+            color: get_color_from_hex('#185FA5')
+            size_hint_y: None
+            height: dp(30)
+            halign: 'right'
+            valign: 'middle'
+            text_size: self.width, None
+
+        SoftButton:
+            text: '关闭'
+            font_size: dp(14)
+            color: get_color_from_hex('#2E4A6B')
+            size_hint_y: None
+            height: dp(44)
+            on_press: root.dismiss()
+
+
+<DetailRow>:
+    orientation: 'horizontal'
+    size_hint_y: None
+    height: dp(40)
+    spacing: dp(10)
+    padding: [dp(6), 0, dp(6), 0]
+
+    Label:
+        text: root.note_text
+        font_size: dp(14)
+        color: get_color_from_hex('#3A5A7A')
+        halign: 'left'
+        valign: 'middle'
+        text_size: self.width, None
+        shorten: True
+
+    Label:
+        text: root.amount_text
+        font_size: dp(14)
+        bold: True
+        color: root.amount_color
+        halign: 'right'
+        valign: 'middle'
+        text_size: self.width, None
+        size_hint_x: None
+        width: dp(110)
+        shorten: True
