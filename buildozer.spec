@@ -16,11 +16,13 @@ source.exclude_dirs = .venv, .idea, __pycache__, output, build, .git
 source.include_dirs = assets
 
 # ---- 依赖：Python 3 + Kivy ----
-# 锁定经过验证的稳定组合：Python 3.11.8 + Kivy 2.3.0（配合 workflow 里的 Cython 0.29.37）。
-# 注意：python3 与 hostpython3 的版本必须完全一致，否则 python-for-android 会直接报错
+# 使用 Python 3.10.14：3.11 起 CPython 默认开启 -Werror=implicit-function-declaration，
+# 编译 Android 上无用的 grp 模块时会把隐式函数声明警告当成硬错误，导致打包失败
+# （报错 Failed to build these modules: grp）。3.10 没有该选项，从根上避开。
+# 3.10 + Kivy 2.3.0 + Cython 0.29.37 是久经考验的稳定组合。
+# 注意：python3 与 hostpython3 的版本必须完全一致，否则 python-for-android 会报错
 # "python3 should have same version as hostpython3"，在下载 hostpython3 阶段就中断。
-# 不锁版本时会拉最新的 Python 3.14，与 Kivy / Cython 配方不兼容。
-requirements = python3==3.11.8,hostpython3==3.11.8,kivy==2.3.0
+requirements = python3==3.10.14,hostpython3==3.10.14,kivy==2.3.0
 
 # ---- 竖屏（手机记账 App）----
 orientation = portrait
