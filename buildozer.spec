@@ -16,9 +16,10 @@ source.exclude_dirs = .venv, .idea, __pycache__, output, build, .git
 source.include_dirs = assets
 
 # ---- 依赖：Python 3 + Kivy ----
-# 不锁死版本，让 buildozer/python-for-android 选当前最稳定的兼容版本，
-# 避免云端编译时因找不到指定版本而失败。
-requirements = python3,kivy
+# 锁定经过验证的稳定组合：Python 3.11.8 + Kivy 2.3.0（配合 workflow 里的 Cython 0.29.37）。
+# 不锁版本时，云端 python-for-android 会拉最新的 Python 3.13/3.14，
+# 与 Kivy / Cython 的编译配方尚未兼容，是 APK 编译失败的最常见原因。
+requirements = python3==3.11.8,kivy==2.3.0
 
 # ---- 竖屏（手机记账 App）----
 orientation = portrait
