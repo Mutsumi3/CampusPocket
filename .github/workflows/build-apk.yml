@@ -24,12 +24,17 @@ jobs:
 
       - name: 安装 buildozer 与兼容版本的 Cython
         run: |
-          python3 -m pip install --upgrade pip setuptools
-          python3 -m pip install "cython==0.29.37" "buildozer==1.5.0"
+          # 不要升级到最新 pip：pip 26.x 改动了内部结构，旧版 python-for-android
+          # 会报 ImportError: cannot import name 'open_rich_spinner'。锁定 pip 24.0。
+          python3 -m pip install "pip==24.0" "cython==0.29.37" "buildozer==1.5.0"
 
       - name: 编译安卓 APK
         run: |
           export PATH="$HOME/.local/bin:$PATH"
+          # p4a 编译时会执行 `pip install -U pip`；用 PIP_CONSTRAINT 把 pip
+          # 全局锁在 24.0，确保它自建的 venv 也不会升到不兼容的新版 pip。
+          echo "pip==24.0" > "$RUNNER_TEMP/pip-constraint.txt"
+          export PIP_CONSTRAINT="$RUNNER_TEMP/pip-constraint.txt"
           buildozer -v android debug
 
       - name: 上传 APK 供下载

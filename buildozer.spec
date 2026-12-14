@@ -16,12 +16,11 @@ source.exclude_dirs = .venv, .idea, __pycache__, output, build, .git
 source.include_dirs = assets
 
 # ---- 依赖：Python 3 + Kivy ----
-# 使用 Python 3.10.14：3.11 起 CPython 默认开启 -Werror=implicit-function-declaration，
-# 编译 Android 上无用的 grp 模块时会把隐式函数声明警告当成硬错误，导致打包失败
-# （报错 Failed to build these modules: grp）。3.10 没有该选项，从根上避开。
-# 3.10 + Kivy 2.3.0 + Cython 0.29.37 是久经考验的稳定组合。
+# 使用 Python 3.10.14 + Kivy 2.3.0 + Cython 0.29.37 稳定组合。
 # 注意：python3 与 hostpython3 的版本必须完全一致，否则 python-for-android 会报错
 # "python3 should have same version as hostpython3"，在下载 hostpython3 阶段就中断。
+# 真正的打包失败根因是 pip 被升到 26.x 与旧版 p4a 不兼容，已在 workflow 里
+# 用 PIP_CONSTRAINT 把 pip 锁到 24.0 解决（与 Python 版本无关）。
 requirements = python3==3.10.14,hostpython3==3.10.14,kivy==2.3.0
 
 # ---- 竖屏（手机记账 App）----
