@@ -17,9 +17,10 @@ source.include_dirs = assets
 
 # ---- 依赖：Python 3 + Kivy ----
 # 锁定经过验证的稳定组合：Python 3.11.8 + Kivy 2.3.0（配合 workflow 里的 Cython 0.29.37）。
-# 不锁版本时，云端 python-for-android 会拉最新的 Python 3.13/3.14，
-# 与 Kivy / Cython 的编译配方尚未兼容，是 APK 编译失败的最常见原因。
-requirements = python3==3.11.8,kivy==2.3.0
+# 注意：python3 与 hostpython3 的版本必须完全一致，否则 python-for-android 会直接报错
+# "python3 should have same version as hostpython3"，在下载 hostpython3 阶段就中断。
+# 不锁版本时会拉最新的 Python 3.14，与 Kivy / Cython 配方不兼容。
+requirements = python3==3.11.8,hostpython3==3.11.8,kivy==2.3.0
 
 # ---- 竖屏（手机记账 App）----
 orientation = portrait
