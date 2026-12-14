@@ -19,8 +19,17 @@ jobs:
         run: |
           sudo apt-get update -y
           sudo apt-get install -y --no-install-recommends \
-            git zip unzip openjdk-17-jdk autoconf libtool pkg-config \
+            git zip unzip autoconf libtool pkg-config \
             zlib1g-dev libncurses-dev cmake build-essential python3-pip
+
+      # Gradle 打包 APK 时用的 Android 插件强制要求 Java 17；
+      # 系统默认是 Java 11，必须用 setup-java 显式切换并设好 JAVA_HOME，
+      # 否则会报 "Android Gradle plugin requires Java 17 to run. You are currently using Java 11"。
+      - name: 设置 Java 17
+        uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
 
       - name: 安装 buildozer 与兼容版本的 Cython
         run: |
