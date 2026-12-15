@@ -231,7 +231,7 @@ class DayCell(BoxLayout):
     day_number = NumericProperty(0)          # 日期数字（整数），程序内部用
     day_text = StringProperty('')            # 日期文字（字符串），显示用；空格子这个值为空
     amount_text = StringProperty('0.00')     # 下方小字内容，如 0.00 / +120.00 / -30.00
-    amount_color = ListProperty([0.576, 0.663, 0.769, 1])  # 小字颜色，默认灰 #93AAC4
+    amount_color = ListProperty([0.212, 0.259, 0.31, 1])  # 小字颜色，默认灰 #36424F（再加深50%）
     cell_color = ListProperty([0.918, 0.957, 1.0, 1])      # 日期方块底色，浅蓝 #EAF4FF
     is_today = BooleanProperty(False)        # 是不是系统今天（高亮）
     is_selected = BooleanProperty(False)     # 是不是当前选中的日期（加深）
@@ -532,14 +532,14 @@ class CalendarCard(BoxLayout):
         净额 = 收入 − 支出：
           正数 -> 浅绿色 +数字；负数 -> 红色带负号；没记录或为 0 -> 灰色 0.00。
         """
-        gray = get_color_from_hex('#93AAC4')
+        gray = get_color_from_hex('#36424F')  # 灰色再加深50%（原 #6B849E）
         if not rec:
             return '0.00', gray
         income = rec.get('income', 0.0)
         expense = rec.get('expense', 0.0)
         net = income - expense
         if net > 0:
-            return f'+{net:,.2f}', get_color_from_hex('#3CB371')  # 浅绿
+            return f'+{net:,.2f}', get_color_from_hex('#17462C')  # 绿色再加深50%（原 #2E8B57 → #17462C）
         if net < 0:
             return f'{net:,.2f}', get_color_from_hex('#C0392B')  # 负数红色，自带负号
         return '0.00', gray

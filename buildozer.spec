@@ -31,9 +31,17 @@ android.permissions = INTERNET, BIND_NOTIFICATION_LISTENER_SERVICE
 android.accept_sdk_license = True
 
 # ---- 支付通知自动记账：Java 服务 + manifest 声明 ----
-# 把自定义 Java 类和 service 声明打进 APK（详见 android_src/ 与 android_manifest_application.xml）
+# 把自定义 Java 类打进 APK（详见 android_src/）
 android.add_src = android_src
-android.extra_manifest_application_arguments = android_manifest_application.xml
+# 通知监听服务必须作为 <application> 的子元素声明：
+#   <service> 属于子元素，必须用 p4a 的 --extra-manifest-application-xml 注入。
+# 之前误用 android.extra_manifest_application_arguments（它只能往 <application>
+# 开始标签加“属性”），把整段 <service> 塞进属性区生成了畸形 XML，导致 Gradle
+# 的 processDebugMainManifest 报 “Error parsing AndroidManifest.xml” 而失败。
+# buildozer 1.5.0 没有专门封装该参数，用通用的 p4a.extra_args 透传：
+# 外层单引号、内部双引号，shlex 拆分后能完整保留为单个参数；
+# p4a 用 parse_known_args，其它子命令会安全忽略它，只有 apk 构建会消费。
+p4a.extra_args = --extra-manifest-application-xml='<service android:name="com.campus.campuspocket.NotificationListener" android:label="CampusPocket" android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE" android:exported="true"><intent-filter><action android:name="android.service.notification.NotificationListenerService" /></intent-filter></service>'
 
 # ---- 应用图标：assets/icon.png（512x512，鱼骨图案）----
 icon.filename = assets/icon.png
