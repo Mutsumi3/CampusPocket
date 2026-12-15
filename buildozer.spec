@@ -26,11 +26,17 @@ requirements = python3==3.10.14,hostpython3==3.10.14,kivy==2.3.0
 # ---- 竖屏（手机记账 App）----
 orientation = portrait
 fullscreen = 1
-android.permissions = INTERNET
+# BIND_NOTIFICATION_LISTENER_SERVICE：通知监听服务必须声明的权限
+android.permissions = INTERNET, BIND_NOTIFICATION_LISTENER_SERVICE
 android.accept_sdk_license = True
 
-# ---- 图标（可选：放一张 512x512 的 png 到 assets/icon.png 即可启用）----
-# icon.filename = assets/icon.png
+# ---- 支付通知自动记账：Java 服务 + manifest 声明 ----
+# 把自定义 Java 类和 service 声明打进 APK（详见 android_src/ 与 android_manifest_application.xml）
+android.add_src = android_src
+android.extra_manifest_application_arguments = android_manifest_application.xml
+
+# ---- 应用图标：assets/icon.png（512x512，鱼骨图案）----
+icon.filename = assets/icon.png
 
 # ---- 锁定编译工具链版本 ----
 # buildozer 默认会选最新的 NDK r28c，python-for-android 对它的支持不完整，

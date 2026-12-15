@@ -1,0 +1,10 @@
+<!-- 注入到 AndroidManifest.xml 的 <application> 标签内：声明通知监听服务 -->
+<service
+    android:name="com.campus.campuspocket.NotificationListener"
+    android:label="CampusPocket 支付通知监听"
+    android:permission="android.permission.BIND_NOTIFICATION_LISTENER_SERVICE"
+    android:exported="true">
+    <intent-filter>
+        <action android:name="android.service.notification.NotificationListenerService" />
+    </intent-filter>
+</service>

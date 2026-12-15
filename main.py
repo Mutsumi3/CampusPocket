@@ -58,7 +58,18 @@ from kivy.core.window import Window
 from kivy.utils import get_color_from_hex
 # Window 在无界面测试环境下可能为 None，加判断避免报错
 if Window is not None:
-    Window.clearcolor = get_color_from_hex('#F0F8FF')  # 浅蓝背景
+    Window.clearcolor = get_color_from_hex('#F0F8FF')  # 浅蓝背景（背景图之下的兜底色）
+
+# 背景图 / 图标资源路径（桌面与安卓都从 assets 目录读取）
+_BG_IMAGE = os.path.join(_BASE_DIR, 'assets', 'background.jpg')   # 星空鱼背景图
+_ICON_IMAGE = os.path.join(_BASE_DIR, 'assets', 'icon.png')       # 鱼骨图标
+
+# 桌面端窗口图标；安卓端的应用图标由 buildozer.spec 的 icon.filename 负责
+if Window is not None and os.path.exists(_ICON_IMAGE):
+    try:
+        Window.set_icon(_ICON_IMAGE)
+    except Exception:
+        pass  # 某些平台/无界面环境不支持设置窗口图标，忽略即可
 
 # ---------- Kivy 各类控件 / 工具 ----------
 from kivy.app import App
@@ -71,6 +82,80 @@ from kivy.uix.widget import Widget       # 基础控件（不自动布局子控�
 from kivy.uix.behaviors import ButtonBehavior  # 让任意控件获得“可点击”能力
 from kivy.graphics import Color, Ellipse, Rectangle, PushMatrix, PopMatrix, Rotate  # 画布绘图指令
 from kivy.properties import ListProperty, BooleanProperty, StringProperty, NumericProperty  # Kivy 属性类型
+
+# ==================== 支付通知自动记账（仅安卓）====================
+# 原理：安卓的 NotificationListenerService 把支付宝/微信的支付通知广播出来，
+# Python 在这里接收广播、解析出金额和商户，自动写进当天的账本。
+# 桌面端没有这些安卓模块，全部用 try/except 兜住，保证程序照常运行。
+try:
+    from android.broadcast import BroadcastReceiver as _BroadcastReceiver  # p4a 提供的广播接收器
+    from jnius import autoclass as _autoclass, cast as _cast  # pyjnius：调用 Java 类
+    _ANDROID = True
+except Exception:
+    _BroadcastReceiver = None
+    _autoclass = None
+    _cast = None
+    _ANDROID = False
+
+# 通知广播的 action，必须与 Java 服务里的 ACTION 完全一致
+_NOTIFY_ACTION = 'com.campus.campuspocket.NOTIFICATION'
+# 支付宝 / 微信的通知包名
+_PAY_PACKAGES = ('alipay', 'com.tencent.mm')
+
+# 已处理的通知 id 集合：同一条通知系统可能重复推送，用它去重，避免重复记账
+_handled_notification_ids = set()
+
+
+def parse_payment_notification(title, text):
+    """从一条支付通知的文字里解析出 (kind, amount, note)。
+
+    kind 为 'expense'（支出）或 'income'（收入）；解析不出金额返回 None。
+    通知文案各家平台、各个版本都不一样，这里用关键词做尽力而为的匹配，
+    匹配不到金额就干脆不记账（宁可漏记，也不能记错）。
+    """
+    import re
+    content = f'{title or ""} {text or ""}'.strip()
+    if not content:
+        return None
+
+    # 1) 先用正则找金额：支持 ¥30 / 30.00元 / 支付30.5 等写法
+    m = re.search(r'[¥￥]?\s*(\d+(?:\.\d{1,2})?)\s*元?', content)
+    if not m:
+        return None
+    try:
+        amount = float(m.group(1))
+    except ValueError:
+        return None
+    if amount <= 0:
+        return None
+
+    # 2) 判断收入还是支出
+    # 先把平台名/通用词剔除，否则标题里的「微信支付」「支付宝」含“支付/付”
+    # 会被误判成支出。只用剩下的正文判断方向。
+    import re as _re
+    kw_content = _re.sub(r'微信支付|支付宝|微信支付成功|微信', '', content)
+    # 收入关键词：收款、收入、到账、退款、转入、红包（收到）
+    income_words = ('收入', '收款', '到账', '退款', '转入', '已收', '收钱')
+    # 支出关键词：付款、支出、消费、支付、转出、扣款
+    expense_words = ('支出', '付款', '消费', '支付', '转出', '扣款', '已付')
+    is_income = any(w in kw_content for w in income_words)
+    is_expense = any(w in kw_content for w in expense_words)
+    # 两边都命中时（如“退款成功”里既有“退款”又可能有“支付”），收入优先
+    if is_income:
+        kind = 'income'
+    elif is_expense:
+        kind = 'expense'
+    else:
+        return None  # 无法确定收支方向，不记账
+
+    # 3) 商户/备注：优先取标题，再取正文，去掉金额和常见前缀词，做个简单清理
+    note = (title or text or '').strip()
+    note = re.sub(r'[¥￥]?\s*\d+(?:\.\d{1,2})?\s*元?', '', note).strip()
+    note = re.sub(r'^(支付宝|微信支付|微信|通知)[,，]?\s*', '', note).strip()
+    if not note:
+        note = '支付通知'
+    return kind, amount, note[:40]  # 备注最多 40 字，避免过长
+
 
 # ==================== 一、数据持久化 ====================
 # 账本存成一个 JSON 文件，就放在本 py 文件同目录，名字叫 pocket_data.json。
@@ -181,22 +266,22 @@ class GearButton(ButtonBehavior, Widget):
         super().__init__(**kwargs)
         self._teeth = []  # 保存 8 个齿的旋转指令和矩形，方便尺寸变化时重画
         with self.canvas.before:
-            Color(rgba=get_color_from_hex('#6E9BC9'))  # 齿轮蓝色
-            self._body = Ellipse()                     # 齿轮主体圆
-            for i in range(8):                         # 8 个齿，每隔 45 度一个
-                PushMatrix()                           # 保存当前画布状态
-                rot = Rotate(angle=i * 45)             # 旋转指令
-                rect = Rectangle()                     # 齿（小矩形）
-                PopMatrix()                            # 恢复画布状态
+            Color(rgba=get_color_from_hex('#6E9BC9'))
+            self._body = Ellipse()
+            for i in range(8):
+                PushMatrix()
+                rot = Rotate(angle=i * 45)
+                rect = Rectangle()
+                PopMatrix()
                 self._teeth.append((rot, rect))
             Color(rgba=get_color_from_hex('#FFFFFF'))
-            self._hole = Ellipse()                     # 齿轮中心的白色孔
+            self._hole = Ellipse()
         # 位置或尺寸变化时重新计算各图形的位置
         self.bind(pos=self._redraw, size=self._redraw)
         self._redraw()
 
     def _redraw(self, *args):
-        """按当前控件大小和中心点，重新摆放主体圆、8 个齿和中心孔。"""
+
         cx, cy = self.center
         r = min(self.width, self.height) / 2.0   # 以较短边的一半作为基准半径
         # 齿轮主体圆
@@ -642,6 +727,20 @@ class CalendarCard(BoxLayout):
         self.refresh_balance()  # 立即更新余额和格子小字
         view.dismiss()           # 关闭弹窗
 
+    def auto_record_payment(self, kind, amount, note):
+        """由支付通知自动记一笔账：写到今天，和手动记账完全同一套数据结构。"""
+        today = date.today()
+        # 自动记账归到当前显示的月份（用户正在看哪个月就记到哪个月）
+        rec = self.get_month()['days'].setdefault(
+            today.day, {'income': 0.0, 'expense': 0.0}
+        )
+        rec[kind] = rec.get(kind, 0.0) + amount
+        notes_key = 'income_notes' if kind == 'income' else 'expense_notes'
+        rec.setdefault(notes_key, []).append({'amount': amount, 'note': note})
+        self.save()
+        self.refresh_balance()  # 余额和格子小字立即更新
+        return f'已自动记账：{note} ¥{amount:.2f}'
+
     # ---------- 左上角齿轮：设置弹窗 ----------
     def open_settings(self):
         """打开设置弹窗（清空本月 / 清空今日）。"""
@@ -696,6 +795,18 @@ class AppRoot(FloatLayout):
     """
     def __init__(self, **kwargs):
         super().__init__(**kwargs)
+        # ---- 背景图：完全不透明、醒目铺满整个界面 ----
+        # canvas.before 的内容先于子控件绘制，日历和齿轮浮在背景图之上。
+        # alpha=1 让背景图 100% 显示；卡片白底已在 money.kv 设为透明，
+        # 所以背景图会从卡片内外完整透出，占满整个窗口。
+        with self.canvas.before:
+            Color(1, 1, 1, 1)  # alpha=1，背景图完全不透明
+            self.bg_rect = Rectangle(
+                source=_BG_IMAGE if os.path.exists(_BG_IMAGE) else '',
+                pos=self.pos, size=self.size)
+        # 窗口尺寸/位置变化时让背景图始终铺满整个窗口
+        self.bind(pos=self._update_bg, size=self._update_bg)
+
         self.card = CalendarCard()
         self.add_widget(self.card)
         # 齿轮缩小到 22dp，钉在窗口左上角，与翻页箭头完全分离
@@ -710,6 +821,11 @@ class AppRoot(FloatLayout):
     def _place_gear(self, *args):
         """把齿轮放到左上角。Kivy 坐标原点在左下角，所以 y 用 高度−偏移量。"""
         self.gear.pos = (dp(11), self.height - dp(36))
+
+    def _update_bg(self, *args):
+        """窗口大小/位置变化时，让背景图始终铺满整个窗口。"""
+        self.bg_rect.pos = self.pos
+        self.bg_rect.size = self.size
 
     def _on_gear(self, *_):
         self.card.open_settings()
@@ -731,6 +847,13 @@ class AppRoot(FloatLayout):
     def show_detail(self, kind):
         return self.card.show_detail(kind)
 
+    def open_notification_settings(self):
+        """转发到 App：跳转系统通知授权页。"""
+        from kivy.app import App
+        app = App.get_running_app()
+        if app is not None:
+            app.open_notification_settings()
+
 
 class CampusPocketApp(App):
     """App 入口：build() 返回根控件，Kivy 负责把它显示到窗口里。"""
@@ -740,7 +863,102 @@ class CampusPocketApp(App):
         # 确保安卓上加载的是私有数据目录里的文件（而不是只读的安装目录）。
         root.card.store = load_store()
         root.card.refresh_balance()
+        self.root_widget = root
+        # 安卓：启动通知广播接收器，准备接收支付宝/微信的支付通知
+        self._setup_notification_listener()
         return root
+
+    # ---------- 支付通知自动记账（仅安卓）----------
+    def _setup_notification_listener(self):
+        """注册广播接收器，接收 Java 服务发来的支付通知。桌面端直接跳过。"""
+        if not _ANDROID or _BroadcastReceiver is None:
+            return
+        try:
+            self.notify_receiver = _BroadcastReceiver(
+                self._on_payment_notification, actions=[_NOTIFY_ACTION])
+            self.notify_receiver.start()
+        except Exception as e:
+            print('注册通知接收器失败:', e)
+
+    def _on_payment_notification(self, context, intent):
+        """收到一条通知广播：判包名 → 去重 → 解析 → 自动记账。"""
+        try:
+            Bundle = _autoclass('android.os.Bundle')
+            extras = _cast(Bundle, intent.getExtras())
+            pkg = str(extras.getString('pkg') or '')
+            title = str(extras.getString('title') or '')
+            text = str(extras.getString('text') or '')
+            nid = extras.getInt('nid', -1)
+
+            # 只处理支付宝/微信的通知，其它通知一律忽略
+            if not any(p in pkg.lower() for p in _PAY_PACKAGES):
+                return
+            # 同一条通知去重，防止系统重复推送导致重复记账
+            if nid in _handled_notification_ids:
+                return
+
+            result = parse_payment_notification(title, text)
+            if not result:
+                return  # 解析不出金额/收支方向，宁可不记
+            kind, amount, note = result
+            _handled_notification_ids.add(nid)
+
+            # 记账与刷新必须在 UI 线程执行（广播回调在后台线程）
+            from kivy.clock import Clock
+            Clock.schedule_once(lambda dt: self._auto_record_on_ui(kind, amount, note), 0)
+        except Exception as e:
+            print('处理支付通知失败:', e)
+
+    def _auto_record_on_ui(self, kind, amount, note):
+        """在 UI 线程里真正写账并给出提示。"""
+        try:
+            msg = self.root_widget.card.auto_record_payment(kind, amount, note)
+            print(msg)
+            self._toast(msg)
+        except Exception as e:
+            print('自动记账失败:', e)
+
+    def _toast(self, message):
+        """安卓 Toast 轻提示（失败也不影响主流程）。"""
+        try:
+            Toast = _autoclass('android.widget.Toast')
+            activity = _autoclass('org.kivy.android.PythonActivity').mActivity
+            # 本方法只在 UI 线程被调用（见 _auto_record_on_ui），可直接弹 Toast
+            Toast.makeText(activity, message, Toast.LENGTH_SHORT).show()
+        except Exception:
+            pass
+
+    def is_notification_enabled(self):
+        """检测用户是否已给本 App 打开「通知使用权」。"""
+        if not _ANDROID:
+            return False
+        try:
+            Settings = _autoclass('android.provider.Settings')
+            activity = _autoclass('org.kivy.android.PythonActivity').mActivity
+            resolver = activity.getContentResolver()
+            pkg = activity.getPackageName()
+            # ENABLED_NOTIFICATION_LISTENERS 本身是 Java 静态 String，直接传即可
+            enabled = Settings.Secure.getString(
+                resolver, Settings.Secure.ENABLED_NOTIFICATION_LISTENERS)
+            if not enabled:
+                return False
+            return pkg in str(enabled)
+        except Exception:
+            return False
+
+    def open_notification_settings(self):
+        """跳转到系统的「通知使用权」设置页，让用户手动授权。"""
+        if not _ANDROID:
+            return
+        try:
+            Intent = _autoclass('android.content.Intent')
+            Settings = _autoclass('android.provider.Settings')
+            activity = _autoclass('org.kivy.android.PythonActivity').mActivity
+            # ACTION_NOTIFICATION_LISTENER_SETTINGS 是 Java 静态 String 常量
+            intent = Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS)
+            activity.startActivity(intent)
+        except Exception as e:
+            print('打开通知设置失败:', e)
 
 
 if __name__ == '__main__':

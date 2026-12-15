@@ -31,7 +31,7 @@
             size: self.width, self.height
             radius: [dp(26)]
         Color:
-            rgba: get_color_from_hex('#FFFFFF')  # 白色卡片主体
+            rgba: 0, 0, 0, 0   # 卡片主体透明：让底层背景图醒目地铺满整个界面
         RoundedRectangle:
             pos: self.pos
             size: self.size
@@ -783,7 +783,7 @@
 # ---------- 设置弹窗：清空本月 / 清空今日 ----------
 <SettingsModalView@ModalView>:
     size_hint: 0.85, None
-    height: dp(300)
+    height: dp(380)
     auto_dismiss: True
     background_color: 0, 0, 0, 0
 
@@ -814,6 +814,14 @@
             color: get_color_from_hex('#93AAC4')
             size_hint_y: None
             height: dp(24)
+
+        SoftButton:
+            text: '开启支付通知自动记账'
+            font_size: dp(14)
+            color: get_color_from_hex('#2E7BC4')
+            size_hint_y: None
+            height: dp(48)
+            on_press: app.root.open_notification_settings()
 
         SoftButton:
             text: '清空本月记录'
